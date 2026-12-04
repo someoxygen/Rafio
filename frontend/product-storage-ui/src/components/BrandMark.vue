@@ -7,6 +7,6 @@ const icon = `${import.meta.env.BASE_URL}rafio.svg`;
   <RouterLink class="brand" to="/" :aria-label="t('brandHome')"
     ><img :src="icon" alt="" width="42" height="42" /><span
       >rafio<span class="brand-dot">.</span></span
-    ></RouterLink
-  >
+    >
+  </RouterLink>
 </template>
