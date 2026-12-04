@@ -20,6 +20,46 @@ namespace ProductStorageAPI.Tests;
 public class ProductOwnershipTests
 {
     [Fact]
+    public async Task HealthAndCorsUseConfiguredProductionOrigin()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
+        foreach (var origin in new[] { "https://rafio-test.pages.dev", "https://untrusted.example" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Options, "/api/Products");
+            request.Headers.Add("Origin", origin);
+            request.Headers.Add("Access-Control-Request-Method", "POST");
+            request.Headers.Add("Access-Control-Request-Headers", "authorization,content-type");
+            using var response = await client.SendAsync(request);
+            if (origin == "https://rafio-test.pages.dev")
+                Assert.Equal(origin, Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+            else
+                Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+        }
+    }
+
+    [Fact]
+    public async Task ProductDatesAreServerOwnedAndCreationTimeSurvivesEdits()
+    {
+        using var factory = new ApiFactory();
+        using var client = await Register(factory, "dates");
+        var response = await client.PostAsJsonAsync("/api/Products", new { name = "Dates" });
+        response.EnsureSuccessStatusCode();
+        var created = (await response.Content.ReadFromJsonAsync<ProductDto>())!;
+        Assert.Equal(DateTimeKind.Utc, created.CreateDate.Kind);
+        var update = await client.PutAsJsonAsync($"/api/Products/{created.Id}", new
+        {
+            name = "Dates updated", createDate = "2000-01-01T00:00:00"
+        });
+        update.EnsureSuccessStatusCode();
+        var saved = (await client.GetFromJsonAsync<ProductDto>($"/api/Products/{created.Id}"))!;
+        Assert.Equal(created.CreateDate.Ticks, saved.CreateDate.Ticks);
+        Assert.True(saved.UpdateDate >= created.CreateDate);
+    }
+
+    [Fact]
     public async Task UsersCanOnlyReadAndModifyTheirOwnProducts()
     {
         using var factory = new ApiFactory();
@@ -129,7 +169,8 @@ public class ProductOwnershipTests
                 ["Jwt:Key"] = "OwnershipTestsOnly-NotAProductionSecret-123456789",
                 ["Jwt:Issuer"] = "OwnershipTests",
                 ["Jwt:Audience"] = "OwnershipTests",
-                ["Jwt:ExpiresInMinutes"] = "30"
+                ["Jwt:ExpiresInMinutes"] = "30",
+                ["Cors:AllowedOrigins:0"] = "https://rafio-test.pages.dev"
             }));
             builder.ConfigureServices(services =>
             {

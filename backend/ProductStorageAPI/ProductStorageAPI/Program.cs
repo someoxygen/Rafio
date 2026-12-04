@@ -10,6 +10,10 @@ using ProductStorageAPI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Deplexo exposes the routing port through PORT.
+if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var port))
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
 // Add services to the container.
 
 builder.Services.AddControllers();
@@ -31,8 +35,20 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 //DATABASE
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+var databaseProvider = builder.Configuration["Database:Provider"] ?? "SqlServer";
+if (databaseProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<PostgresDbContext>(options =>
+        options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    builder.Services.AddScoped<AppDbContext>(services => services.GetRequiredService<PostgresDbContext>());
+}
+else if (databaseProvider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+}
+else
+    throw new InvalidOperationException("Database__Provider must be PostgreSQL or SqlServer.");
 
 //SERVICES
 builder.Services.AddScoped<IProductService, ProductService>();
@@ -64,15 +80,33 @@ builder.Services.AddAuthorization();
 builder.Services.AddCors(options =>
     options.AddPolicy("VueClient", policy =>
     {
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
               .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
+              .AllowAnyMethod();
     })
 );
 
 
 var app = builder.Build();
+
+var jwtKey = app.Configuration["Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || System.Text.Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException("Set Jwt__Key to a random secret of at least 32 bytes.");
+
+var origins = app.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+if (origins.Length == 0 || origins.Any(origin =>
+        !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
+        (uri.Scheme != "http" && uri.Scheme != "https") ||
+        origin != uri.GetLeftPart(UriPartial.Authority)))
+    throw new InvalidOperationException("Configure Cors__AllowedOrigins__0 with an exact origin (no trailing slash).");
+
+// Explicit one-shot migration mode; normal application starts never mutate the schema.
+if (args.Contains("--migrate"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    return;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -88,6 +122,21 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapGet("/health/ready", async (AppDbContext db, CancellationToken cancellationToken) =>
+{
+    try
+    {
+        // Check application tables as well as connectivity, without returning stored data.
+        await db.Users.AsNoTracking().AnyAsync(cancellationToken);
+        await db.Products.AsNoTracking().AnyAsync(cancellationToken);
+        return Results.Ok(new { status = "ready" });
+    }
+    catch (Exception)
+    {
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
 
 app.Run();
 

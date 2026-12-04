@@ -62,6 +62,9 @@ ProductStorage/
 
 ## Prerequisites
 
+For Cloudflare Pages + Deplexo + Nile deployment, follow [the Turkish deployment guide](DEPLOYMENT.md).
+Production supports PostgreSQL through a separate `PostgresDbContext`; local SQL Server remains supported.
+
 - .NET 10 SDK.
 - SQL Server or SQL Server Express LocalDB. The default development configuration uses Windows LocalDB and the `ProductStorageDB` database. On other platforms, configure an accessible SQL Server instance.
 - Node.js `^22.18.0` or `>=24.12.0`, as specified in the frontend package, and npm.
@@ -97,7 +100,7 @@ Replace the JWT placeholder before starting. Keep deployment credentials and sig
 
 ```powershell
 dotnet restore backend/ProductStorageAPI/ProductStorageAPI.slnx
-dotnet ef database update --project backend/ProductStorageAPI/ProductStorageAPI
+dotnet ef database update --context AppDbContext --project backend/ProductStorageAPI/ProductStorageAPI
 ```
 
 Migrations are applied explicitly; the application does not apply them automatically at startup.
@@ -128,7 +131,7 @@ If `.env` already exists, update its `VITE_API_URL` instead of replacing it:
 VITE_API_URL=http://localhost:5264/api
 ```
 
-Open `http://localhost:5173`, create an account, and add your first product. Restart Vite after changing `.env`. The API's current CORS policy permits `http://localhost:5173`; update `Program.cs` if the frontend uses another origin or port.
+Open `http://localhost:5173`, create an account, and add your first product. Restart Vite after changing `.env`. Development CORS permits `http://localhost:5173`; set `Cors__AllowedOrigins__0` if the frontend uses another origin or port. Production requires an explicit origin and a secret `Jwt__Key`.
 
 ## Language and appearance
 

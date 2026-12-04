@@ -12,7 +12,7 @@ oturum bulunmadığında veya kullanıcı kimliği geçersiz olduğunda 401 dön
 Depo kökünden migration'ları uygulayın:
 
 ```powershell
-dotnet ef database update --project backend/ProductStorageAPI/ProductStorageAPI
+dotnet ef database update --context AppDbContext --project backend/ProductStorageAPI/ProductStorageAPI
 ```
 
 `AddProductOwnership`, ürünlere `Users` tablosuyla ilişkili `UserId` alanı ve

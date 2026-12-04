@@ -1,0 +1,12 @@
+**
+!backend/
+!backend/ProductStorageAPI/
+!backend/ProductStorageAPI/ProductStorageAPI/
+!backend/ProductStorageAPI/ProductStorageAPI/**
+**/bin/
+**/obj/
+**/appsettings.*.Local.json
+**/appsettings.Local.json
+**/.env*
+**/*.user
+**/Properties/PublishProfiles/
