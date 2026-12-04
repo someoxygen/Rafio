@@ -3,16 +3,30 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using ProductStorageAPI.Data;
 using ProductStorageAPI.Models;
+using Npgsql;
 
 namespace ProductStorageAPI.Tests;
 
 public class PostgresMigrationTests
 {
     [Fact]
+    public void NileConnectionsDisablePoolingWithoutChangingCredentialsOrTls()
+    {
+        var configured = NilePostgresOptions.ConnectionString(
+            "Host=example.invalid;Database=test;Username=test;Password=\"semi;colon\";SSL Mode=VerifyFull;Pooling=true;Timeout=60");
+        var parsed = new NpgsqlConnectionStringBuilder(configured);
+        Assert.False(parsed.Pooling);
+        Assert.Equal("semi;colon", parsed.Password);
+        Assert.Equal(SslMode.VerifyFull, parsed.SslMode);
+        Assert.Equal(60, parsed.Timeout);
+        Assert.Equal("example.invalid", parsed.Host);
+    }
+
+    [Fact]
     public void PostgresMigrationIsIndependentAndUsesPostgresTypes()
     {
         using var db = new PostgresDbContext(new DbContextOptionsBuilder<PostgresDbContext>()
-            .UseNpgsql("Host=localhost;Database=not_connected;Username=unused").Options);
+            .UseNpgsql(NilePostgresOptions.ConnectionString("Host=localhost;Database=not_connected;Username=unused"), NilePostgresOptions.Configure).Options);
         var migrations = db.Database.GetMigrations().ToArray();
         Assert.Single(migrations);
         Assert.EndsWith("InitialPostgres", migrations[0]);
