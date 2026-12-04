@@ -39,7 +39,7 @@ var databaseProvider = builder.Configuration["Database:Provider"] ?? "SqlServer"
 if (databaseProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddDbContext<PostgresDbContext>(options =>
-        options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+        options.UseNpgsql(NilePostgresOptions.ConnectionString(builder.Configuration.GetConnectionString("DefaultConnection")), NilePostgresOptions.Configure));
     builder.Services.AddScoped<AppDbContext>(services => services.GetRequiredService<PostgresDbContext>());
 }
 else if (databaseProvider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))

@@ -39,18 +39,32 @@ Veritabanı parolası hiçbir zaman Vue'ya verilmez.
 
 ## 3. Şemayı oluştur
 
-Repository kökünde yeni bir PowerShell penceresi aç:
+Nile, EF Core'un `LOCK TABLE` migration kilidini reddettiği için bu ortamda
+`dotnet ef database update` veya uygulamanın `--migrate` modunu kullanma.
+EF tarafından üretilen SQL dosyasıyla kontrollü kurulum yap:
 
-```powershell
-$nileSecret = Read-Host 'Nile Npgsql bağlantı dizesi' -AsSecureString
-$env:ConnectionStrings__DefaultConnection = [System.Net.NetworkCredential]::new('', $nileSecret).Password
-dotnet tool restore
-dotnet ef database update --context PostgresDbContext --project backend/ProductStorageAPI/ProductStorageAPI
-Remove-Item Env:ConnectionStrings__DefaultConnection
-Remove-Variable nileSecret
+1. Nile → `rafiodb` → Query DB ekranında mevcut tabloları kontrol et:
+
+```sql
+SELECT table_name FROM information_schema.tables
+WHERE table_schema = 'public'
+  AND table_name IN ('Users', 'Products', '__EFMigrationsHistory');
 ```
 
-Başarılı sonuçtan sonra Nile SQL editöründe doğrula:
+2. `Users` ve `Products` yoksa `deployment/nile-initial.sql` içindeki komutları
+   sırayla, her seferinde editörde yalnız bir komut olacak şekilde çalıştır.
+   Dosyada yorum ve transaction komutları yoktur; web editörünün çoklu komut
+   ayrıştırmasına veya farklı çalıştırmalar arasında aynı oturumu korumasına güvenilmez.
+   Boş bir `__EFMigrationsHistory`
+   tablosu önceki başarısız denemeden kalmış olabilir; bunu silmek gerekmez.
+   History tablosunda kayıt varsa veya uygulama tabloları varsa ilk kurulum
+   dosyasını tekrar çalıştırma; önce hangi migration'ın uygulandığını doğrula.
+3. Aynı anda başka migration/kurulum çalıştırma. Bu adımlar tek bir transaction
+   oluşturmaz; başarılı komutlar kalıcıdır. Hata olursa dur, tablo silme veya
+   dosyayı baştan çalıştırma. Mevcut şemayı incele ve başarısız adımdan devam et.
+   Migration geçmişine INSERT komutunu yalnız tüm tablo ve indeksler başarıyla
+   oluşturulduktan sonra çalıştır.
+4. Başarılı sonuçtan sonra doğrula:
 
 ```sql
 SELECT * FROM "__EFMigrationsHistory";
@@ -59,11 +73,11 @@ SELECT count(*) FROM "Products";
 ```
 
 PostgreSQL migration'ları SQL Server migration'larından ayrıdır. Normal API başlangıcı
-şemayı değiştirmez. Gelecekteki güncellemelerde yedek alıp migration'ı inceleyerek aynı
-komutu çalıştır. SQL incelemesi için:
+şemayı değiştirmez. Gelecekteki güncellemelerde yedek al ve en son uygulanmış
+migration'dan hedef migration'a SQL üret; ilk kurulum dosyasını tekrar uygulama:
 
 ```powershell
-dotnet ef migrations script --context PostgresDbContext --project backend/ProductStorageAPI/ProductStorageAPI --output artifacts/nile-schema.sql
+dotnet ef migrations script <SON_UYGULANAN_MIGRATION> <HEDEF_MIGRATION> --context PostgresDbContext --project backend/ProductStorageAPI/ProductStorageAPI --output artifacts/nile-schema.sql
 ```
 
 **Mevcut veriler:** Bu işlem SQL Server kayıtlarını taşımaz. Yeni başlangıçta canlı
@@ -129,8 +143,8 @@ docker run --rm --name rafio-api --memory=128m --cpus=0.25 --read-only --tmpfs /
 ```
 
 Ayrı terminalde `docker stats rafio-api` ile izle. Deplexo disk/imaj/build kotaları ayrıca
-kontrol edilmeli. İsteğe bağlı tek seferlik migration komutu
-`dotnet ProductStorageAPI.dll --migrate` vardır; normal başlangıç komutu olarak kaydetme.
+kontrol edilmeli. `--migrate` modu standart PostgreSQL/SQL Server için vardır;
+Nile'da kilit uyumsuzluğu nedeniyle 3. adımdaki SQL dosyası yöntemini kullan.
 
 ## 6. Cloudflare Pages
 
@@ -186,6 +200,18 @@ Pages'e özgü `pages.dev` örneğini bu akışta kullanma.
 - CORS hatası: Tam origin, https ve alt alan adını kontrol et.
 - 401: JWT ayarlarını kontrol et, yeniden giriş yap.
 - 503 readiness: Nile bağlantısı veya şema eksikliği.
+- `DISCARD is not supported`: Nile uyumluluğu için bağlantı havuzu kodda
+  `Pooling=false` olarak kapatılır; hem API hem migration ve EF'nin kopyaladığı
+  bağlantılara uygulanır. Her bağlantı açılışında ek gecikme olabilir.
+  `Maximum Pool Size` bu modda eşzamanlı bağlantı sayısını sınırlamaz.
+  `No Reset On Close=true` ile oturum durumunu kullanıcılar arasında taşımak yerine
+  fiziksel bağlantı kapatılır. Güncel kodu Deplexo'ya da yayınla.
+- `LoadBackendTypes` sırasında timeout: Npgsql tür kataloğu keşfi bu projede
+  `NilePostgresOptions.Configure` ile hem migration hem API için kapatılmıştır.
+  Güncel kodla yeniden derleyip dene. Yerleşik PostgreSQL türleri kullanılır;
+  ileride custom enum/composite/extension türleri eklenirse bu ayar yeniden incelenmeli.
+  Bu, logda takılan sorguyu atlayan bir uyumluluk önlemidir; canlı Nile üzerinde
+  başarı doğrulanmadan bağlantının düzeldiği varsayılmamalı.
 - 502/137/restart: Portu, başlangıç hatasını ve RAM limitini kontrol et.
 
 ## Yerel geliştirme ve doğrulama kapsamı
