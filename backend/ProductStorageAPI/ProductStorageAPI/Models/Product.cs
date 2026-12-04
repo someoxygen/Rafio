@@ -1,4 +1,4 @@
-﻿namespace ProductStorageAPI.Models
+namespace ProductStorageAPI.Models
 {
     public class Product
     {
@@ -11,7 +11,7 @@
         public decimal Price { get; set; }
         public int Amount { get; set; }
         public bool IsActive { get; set; } = true;
-        public DateTime CreateDate { get; set; } = DateTime.Now;
+        public DateTime CreateDate { get; set; } = DateTime.UtcNow;
         public DateTime UpdateDate { get; set; }
     }
 }

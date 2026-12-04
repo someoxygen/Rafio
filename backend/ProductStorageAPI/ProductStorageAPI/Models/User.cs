@@ -1,4 +1,4 @@
-﻿namespace ProductStorageAPI.Models
+namespace ProductStorageAPI.Models
 {
     public class User
     {
@@ -9,7 +9,7 @@
         public string PasswordHash { get; set; } = string.Empty;
         public string Role { get; set; } = "User";
         public bool IsActive { get; set; } = true;
-        public DateTime CreateDate { get; set; } = DateTime.Now;
+        public DateTime CreateDate { get; set; } = DateTime.UtcNow;
         public DateTime UpdateDate { get; set; }
     }
 }

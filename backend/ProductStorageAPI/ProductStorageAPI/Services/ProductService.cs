@@ -32,7 +32,7 @@ namespace ProductStorageAPI.Services
                 Price = request.Price,
                 Amount = request.Amount,
                 IsActive = request.IsActive,
-                CreateDate = DateTime.Now,
+                CreateDate = DateTime.UtcNow,
             };
             
             _context.Products.Add(product);
@@ -126,8 +126,8 @@ namespace ProductStorageAPI.Services
             product.Price = request.Price;
             product.Amount = request.Amount;
             product.IsActive = request.IsActive;
-            product.CreateDate = request.CreateDate;
-            product.UpdateDate = DateTime.Now;
+            // Creation time is server-owned and must not change on edit.
+            product.UpdateDate = DateTime.UtcNow;
 
             await _context.SaveChangesAsync(cancellationToken);
             return true;
