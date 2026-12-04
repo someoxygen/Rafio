@@ -149,9 +149,29 @@ Burada Worker API oluşturulmaz; yalnız Vue statik dosyaları yayınlanır.
 Deploy et. Gerçek Pages origin'ini Deplexo CORS değişkenine yazıp API'yi yeniden başlat.
 `VITE_API_URL` build sırasında JS içine yazılır; değişirse frontend yeniden yayınlanmalı.
 `VITE_` değişkenleri herkese açıktır; JWT/DB sırlarını buraya koyma.
-`public/_redirects` SPA adreslerinin doğrudan açılmasını sağlar.
+Pages, kökte `404.html` yoksa SPA adresleri için otomatik olarak `index.html` sunar.
+`/* /index.html 200` kuralını `_redirects` dosyasına ekleme; Workers yayınında döngü hatası verir.
 Özel domain için `Cors__AllowedOrigins__1=https://<domain>` eklenebilir.
 Preview adreslerine canlı API erişimi otomatik verilmez.
+
+### Mevcut Cloudflare Workers projesiyle devam etme
+
+Workers üzerinden de yalnızca Vue statik dosyalarını yayınlayabilirsin; .NET API
+Deplexo'da kalır. `frontend/product-storage-ui/wrangler.jsonc`, `dist` dizinini ve SPA
+fallback davranışını tanımlar. Vite eklentisi veya Worker sunucu kodu gerekmez.
+
+| Ayar | Değer |
+| --- | --- |
+| Root directory | `frontend/product-storage-ui` |
+| Build command | `npm ci && npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| `NODE_VERSION` | `24.12.0` veya uyumlu daha yeni Node 24 |
+| Build variable `VITE_API_URL` | `https://<deplexo-api-adresi>/api` |
+
+Worker adı `rafio` olmalı; başka ad kullanırsan `wrangler.jsonc` içindeki adı da değiştir.
+Yayın sonrası Cloudflare'ın verdiği gerçek `https://...workers.dev` origin'ini
+Deplexo `Cors__AllowedOrigins__0` değerine yaz ve API'yi yeniden başlat.
+Pages'e özgü `pages.dev` örneğini bu akışta kullanma.
 
 ## 7. Son kontroller
 
